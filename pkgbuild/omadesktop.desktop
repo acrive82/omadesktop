@@ -1,0 +1,10 @@
+[Desktop Entry]
+Name=Omadesktop
+Comment=Save and restore desktop layouts
+Comment[it]=Salva e ripristina layout del desktop
+Exec=omadesktop open
+Icon=omadesktop
+Terminal=false
+Type=Application
+Categories=Utility;
+StartupWMClass=omadesktop

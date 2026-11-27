@@ -1,0 +1,7 @@
+<RCC>
+  <qresource prefix="/">
+    <file>Main.qml</file>
+    <file>layouts.py</file>
+    <file>i18n/it.json</file>
+  </qresource>
+</RCC>

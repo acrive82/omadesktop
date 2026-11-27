@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+project=$PWD
+version=$(sed -n 's/^pkgver=//p' pkgbuild/PKGBUILD)
+name="omadesktop-$version"
+output="$project/build/package"
+mkdir -p "$output"
+
+tar --exclude='__pycache__' --transform="s,^,$name/," -czf "$output/$name.tar.gz" \
+  bin omadesktop.pro src tests pkgbuild docs LICENSE README.md
+digest=$(sha256sum "$output/$name.tar.gz" | cut -d' ' -f1)
+sed "s/^sha256sums=().*/sha256sums=('$digest')/" pkgbuild/PKGBUILD > "$output/PKGBUILD"
+cd "$output"
+makepkg --force "$@"

@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+./bin/build
+PYTHONDONTWRITEBYTECODE=1 OMADESKTOP_BIN="$PWD/build/omadesktop" python3 -m unittest discover -s tests -v
