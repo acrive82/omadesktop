@@ -27,12 +27,18 @@ ApplicationWindow {
     readonly property var selected: backend.layouts[selectedIndex] || null
     property string pendingName: ""
     property int pendingDesktop: 0
-    property string status: ""
+    property bool layoutSaved: false
+    property int appliedDesktop: 0
+    readonly property var currentLocale: Qt.locale(translator.localeName)
+    readonly property string status: layoutSaved ? qsTr("Layout saved.")
+        : appliedDesktop > 0 ? qsTr("Layout applied to desktop %1.").arg(appliedDesktop.toLocaleString(currentLocale))
+        : ""
     property bool capturing: captureDelay.running || (!visible && backend.busy)
     readonly property bool idle: !backend.busy && !capturing
 
     function openSave() {
-        status = ""
+        layoutSaved = false
+        appliedDesktop = 0
         nameField.text = pendingName
         saveDialog.open()
     }
@@ -49,7 +55,8 @@ ApplicationWindow {
     function applySelection() {
         if (!idle || !selected)
             return
-        status = ""
+        layoutSaved = false
+        appliedDesktop = 0
         destination.focus = false
         backend.apply(selected.id, destination.value)
     }
@@ -79,7 +86,7 @@ ApplicationWindow {
         function onCaptureFinished(success) {
             if (success) {
                 window.selectedIndex = 0
-                window.status = qsTr("Layout saved.")
+                window.layoutSaved = true
                 window.pendingName = ""
             }
             window.show()
@@ -87,7 +94,7 @@ ApplicationWindow {
         }
 
         function onApplied() {
-            window.status = qsTr("Layout applied to desktop %1.").arg(destination.value.toLocaleString(Qt.locale()))
+            window.appliedDesktop = destination.value
         }
     }
 
@@ -167,9 +174,11 @@ ApplicationWindow {
                 color: theme.foreground
                 font.pixelSize: 23
                 font.weight: Font.DemiBold
+                horizontalAlignment: Text.AlignLeft
                 Layout.fillWidth: true
             }
             ActionButton {
+                objectName: "saveSelectionButton"
                 text: qsTr("Save selection")
                 enabled: window.idle
                 onClicked: window.openSave()
@@ -235,8 +244,7 @@ ApplicationWindow {
                                 font.pixelSize: 14
                             }
                             Text {
-                                text: row.modelData.apps === 1 ? qsTr("1 window")
-                                    : qsTr("%n windows", "", row.modelData.apps)
+                                text: qsTr("Windows (%1)").arg(row.modelData.apps.toLocaleString(window.currentLocale))
                                 color: theme.muted
                                 font.pixelSize: 11
                             }
@@ -305,6 +313,7 @@ ApplicationWindow {
                 from: 1
                 to: 9999
                 value: 1
+                locale: window.currentLocale
                 editable: true
                 enabled: !!window.selected && window.idle
                 Accessible.name: qsTr("Destination desktop")
@@ -335,6 +344,8 @@ ApplicationWindow {
         ColumnLayout {
             width: parent.width
             spacing: 14
+            LayoutMirroring.enabled: Qt.application.layoutDirection === Qt.RightToLeft
+            LayoutMirroring.childrenInherit: true
             TextField {
                 id: nameField
                 objectName: "layoutName"
@@ -364,13 +375,20 @@ ApplicationWindow {
         title: qsTr("Keyboard shortcuts")
         modal: true
         anchors.centerIn: parent
-        standardButtons: Dialog.Close
         Material.roundedScale: theme.radius
+        footer: DialogButtonBox {
+            ActionButton {
+                text: qsTr("Close")
+                DialogButtonBox.buttonRole: DialogButtonBox.RejectRole
+            }
+        }
 
         GridLayout {
             columns: 2
             rowSpacing: 8
             columnSpacing: 22
+            LayoutMirroring.enabled: Qt.application.layoutDirection === Qt.RightToLeft
+            LayoutMirroring.childrenInherit: true
             Label { text: "Ctrl+S" }
             Label { text: qsTr("Save selection") }
             Label { text: qsTr("Space") }

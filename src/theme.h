@@ -43,9 +43,11 @@ private:
 class Translator final : public QTranslator
 {
     Q_OBJECT
+    Q_PROPERTY(QString localeName READ localeName NOTIFY changed)
 
 public:
     explicit Translator(QObject *parent = nullptr);
+    QString localeName() const { return m_localeName; }
     bool isEmpty() const override { return false; }
     QString translate(const char *context, const char *sourceText,
                       const char *disambiguation, int count) const override;
@@ -56,5 +58,6 @@ signals:
 private:
     void reload();
     QString m_language;
+    QString m_localeName;
     QVariantMap m_catalog;
 };

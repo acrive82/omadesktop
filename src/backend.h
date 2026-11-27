@@ -16,7 +16,7 @@ public:
     explicit Backend(QObject *parent = nullptr);
     QVariantList layouts() const { return m_layouts; }
     bool busy() const { return m_busy; }
-    QString error() const { return m_error; }
+    QString error() const;
     const QString &worker() const { return m_worker; }
 
     Q_INVOKABLE void refresh();
@@ -34,13 +34,14 @@ signals:
 
 private:
     void run(const QString &action, const QStringList &arguments);
-    void finish(bool success, const QString &error = {});
+    void finish(bool success, const QByteArray &message = {}, const QStringList &arguments = {});
 
     QTemporaryDir m_directory;
     QProcess m_process;
     QString m_worker;
     QString m_action;
-    QString m_error;
+    QByteArray m_errorMessage;
+    QStringList m_errorArguments;
     QVariantList m_layouts;
     bool m_busy = false;
 };

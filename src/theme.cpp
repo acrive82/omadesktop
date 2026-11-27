@@ -18,6 +18,11 @@ QByteArray readFile(const QString &path)
     QFile file(path);
     return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray{};
 }
+
+QVariantMap readCatalog(const QString &code)
+{
+    return QJsonDocument::fromJson(readFile(":/i18n/" + code + ".json")).object().toVariantMap();
+}
 }
 
 Theme::Theme(QObject *parent) : QObject(parent)
@@ -92,24 +97,37 @@ void Translator::reload()
     const auto config = QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation);
     QString language = QString::fromUtf8(readFile(config + "/omarchy/language")).trimmed();
     if (language.isEmpty())
-        language = QLocale::system().bcp47Name();
+        language = QLocale::system().name();
     language.replace('_', '-');
     if (language == m_language)
         return;
 
     m_language = language;
-    QLocale locale(language);
+    const QLocale locale(language);
+    m_localeName = locale.name();
     QLocale::setDefault(locale);
     QGuiApplication::setLayoutDirection(locale.textDirection());
-    const auto code = language.section('-', 0, 0).toLower();
-    m_catalog = QJsonDocument::fromJson(readFile(":/i18n/" + code + ".json")).object().toVariantMap();
+    const auto subtags = language.split('-', Qt::SkipEmptyParts);
+    const auto base = subtags.value(0).toLower();
+    m_catalog = readCatalog(base);
+
+    // Resources use the region in capitals. A locale may include a script
+    // between its language and region, e.g. zh-Hant-TW.
+    auto regional = subtags.size() > 1 ? readCatalog(base + '-' + subtags.last().toUpper()) : QVariantMap{};
+    if (regional.isEmpty()) {
+        if (base == "zh")
+            regional = readCatalog(locale.script() == QLocale::TraditionalHanScript ? "zh-TW" : "zh-CN");
+        else if (base == "es")
+            regional = readCatalog("es-MX");
+        else if (base == "nb")
+            regional = readCatalog("no");
+    }
+    for (auto i = regional.cbegin(); i != regional.cend(); ++i)
+        m_catalog.insert(i.key(), i.value());
     emit changed();
 }
 
-QString Translator::translate(const char *, const char *sourceText, const char *, int count) const
+QString Translator::translate(const char *, const char *sourceText, const char *, int) const
 {
-    const auto value = m_catalog.value(QString::fromUtf8(sourceText));
-    if (value.typeId() == QMetaType::QVariantList)
-        return value.toList().value(count == 1 ? 0 : 1).toString();
-    return value.toString();
+    return m_catalog.value(QString::fromUtf8(sourceText)).toString();
 }

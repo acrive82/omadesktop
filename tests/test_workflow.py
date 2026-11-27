@@ -101,6 +101,14 @@ class WorkspaceTest(unittest.TestCase):
                                                               "Lavoro", success=False))
         self.assertEqual(self.run_worker("list", "--json"), [])
 
+    def test_gui_error_preserves_template_and_arguments(self):
+        (self.directory / "disable-grim").touch()
+        error = self.run_worker("capture", "--gui", "Writing", success=False)
+        self.assertEqual(json.loads(error), {
+            "message": "%1 reported an error. %2",
+            "arguments": ["grim", "screenshot failed"],
+        })
+
 
 if __name__ == "__main__":
     unittest.main()

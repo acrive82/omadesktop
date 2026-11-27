@@ -30,7 +30,7 @@ int main(int argc, char **argv)
 
     QGuiApplication app(argc, argv);
     app.setApplicationName("omadesktop");
-    app.setApplicationVersion("0.1.0");
+    app.setApplicationVersion("0.1.1");
     app.setDesktopFileName("omadesktop");
     app.setQuitOnLastWindowClosed(false);
     QQuickStyle::setStyle("Material");
@@ -40,8 +40,10 @@ int main(int argc, char **argv)
     Theme theme;
     QQmlApplicationEngine engine;
     QObject::connect(&translator, &Translator::changed, &engine, &QQmlApplicationEngine::retranslate);
+    QObject::connect(&translator, &Translator::changed, &backend, &Backend::errorChanged);
     engine.rootContext()->setContextProperty("backend", &backend);
     engine.rootContext()->setContextProperty("theme", &theme);
+    engine.rootContext()->setContextProperty("translator", &translator);
     engine.load(QUrl("qrc:/Main.qml"));
     if (engine.rootObjects().isEmpty())
         return 1;

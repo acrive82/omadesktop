@@ -15,7 +15,16 @@ import uuid
 
 
 class LayoutError(Exception):
-    pass
+    def __init__(self, message, *arguments):
+        super().__init__(message, *arguments)
+        self.message = message
+        self.arguments = arguments
+
+    def __str__(self):
+        return re.sub(r"%([12])", lambda match: self.arguments[int(match[1]) - 1], self.message)
+
+    def diagnostic(self):
+        return {"message": self.message, "arguments": self.arguments}
 
 
 def split_tree(boxes, bounds):
@@ -57,7 +66,9 @@ def command(argv, timeout=5):
     result = subprocess.run(argv, capture_output=True, text=True, timeout=timeout)
     if result.returncode:
         detail = result.stderr.strip() or result.stdout.strip()
-        raise LayoutError(f"{argv[0]}: {detail or 'command failed'}")
+        if detail:
+            raise LayoutError("%1 reported an error. %2", argv[0], detail)
+        raise LayoutError("Command failed.")
     return result.stdout.strip()
 
 
@@ -71,7 +82,7 @@ def hypr(query, *args):
 def dispatch(expression):
     result = command(["hyprctl", "dispatch", expression])
     if result != "ok":
-        raise LayoutError(f"Hyprland: {result}")
+        raise LayoutError("%1 reported an error. %2", "Hyprland", result)
 
 
 def selector(window):
@@ -121,13 +132,13 @@ def app_description(view, monitor):
         argv = [os.fsdecode(arg) for arg in (proc / "cmdline").read_bytes().rstrip(b"\0").split(b"\0")]
         cwd = os.readlink(proc / "cwd")
     except OSError as error:
-        raise LayoutError(f"Could not read the launch command for {name}.") from error
+        raise LayoutError("Could not read the launch command for %1.", name) from error
     executable = argv[0]
     if not os.path.isabs(executable) and "/" in executable:
         executable = str(Path(cwd) / executable)
     executable = shutil.which(executable)
     if not name or not executable:
-        raise LayoutError(f"Could not find an executable for {name}.")
+        raise LayoutError("Could not find an executable for %1.", name)
     argv[0] = os.path.abspath(executable)
     # These browsers hand a launch back to the running instance. Request a
     # window explicitly so restoring leaves the source workspace intact.
@@ -253,14 +264,14 @@ def launch(app, destination, known, sibling=None, axis=None):
             added = [view for view in clients(destination) if view["address"] not in known]
             if added:
                 if len(added) != 1 or (added[0]["initialClass"] or added[0]["class"]) != app["class"]:
-                    raise LayoutError(f"An unexpected window opened while waiting for {app['class']}.")
+                    raise LayoutError("An unexpected window opened while waiting for %1.", app["class"])
                 view = added[0]
                 known.add(view["address"])
                 return view
             if process.poll() not in (None, 0):
                 break
             time.sleep(0.15)
-        raise LayoutError(f"{app['class']} did not open a new window on this desktop.")
+        raise LayoutError("%1 did not open a new window on this desktop.", app["class"])
     finally:
         if sibling:
             dispatch('hl.dsp.layout("preselect reset")')
@@ -277,7 +288,7 @@ def restore_tiles(tree, apps, destination, known, representative):
         return
     secondary = launch(apps[first_tile(tree["second"])], destination, known, representative, tree["axis"])
     if secondary["floating"]:
-        raise LayoutError(f"{secondary['initialClass']} opened as a floating window.")
+        raise LayoutError("%1 opened as a floating window.", secondary["initialClass"])
     focus(representative)
     dispatch(f'hl.dsp.layout("splitratio {tree["ratio"]:.8f} exact")')
     restore_tiles(tree["first"], apps, destination, known, representative)
@@ -322,7 +333,7 @@ def apply(identifier, destination):
             raise LayoutError("Choose an empty desktop. There are already windows on this one.")
         for app in apps:
             if not Path(app["cwd"]).is_dir() or not shutil.which(app["argv"][0]):
-                raise LayoutError(f"The launch command or working folder for {app['class']} is unavailable.")
+                raise LayoutError("The launch command or working folder for %1 is unavailable.", app["class"])
         with restore_workspace(destination) as workspace:
             monitor = workspace_monitor(workspace)
             if monitor is None or monitor.get("specialWorkspace", {}).get("id", 0):
@@ -337,7 +348,7 @@ def apply(identifier, destination):
             if tree is not None:
                 first = launch(apps[first_tile(tree)], destination, known)
                 if first["floating"]:
-                    raise LayoutError(f"{first['initialClass']} opened as a floating window.")
+                    raise LayoutError("%1 opened as a floating window.", first["initialClass"])
                 restore_tiles(tree, apps, destination, known, first)
             for app in apps:
                 if app["floating"]:
@@ -351,6 +362,7 @@ def main():
     for action in ("list", "capture", "apply"):
         entry = subparsers.add_parser(action)
         entry.add_argument("--json", action="store_true", help="Print compact JSON.")
+        entry.add_argument("--gui", action="store_true", help=argparse.SUPPRESS)
         if action == "capture":
             entry.add_argument("--desktop", type=int, help="Require this desktop to still be active.")
             entry.add_argument("name")
@@ -365,8 +377,12 @@ def main():
             result = capture(args.name, args.desktop)
         else:
             result = apply(args.layout, args.desktop)
-    except (LayoutError, OSError, KeyError, ValueError, TypeError, subprocess.SubprocessError) as error:
-        print(error, file=sys.stderr)
+    except LayoutError as error:
+        print(json.dumps(error.diagnostic()) if args.gui else error, file=sys.stderr)
+        return 1
+    except (OSError, KeyError, ValueError, TypeError, subprocess.SubprocessError) as error:
+        diagnostic = LayoutError("The layout operation failed. %1", str(error))
+        print(json.dumps(diagnostic.diagnostic()) if args.gui else error, file=sys.stderr)
         return 1
     print(json.dumps(result, ensure_ascii=False, indent=None if args.json else 2))
     return 0
